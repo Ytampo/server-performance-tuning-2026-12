@@ -79,7 +79,10 @@ func (u *UsecaseImpl) ListEpisodes(ctx context.Context, req *ListEpisodesRequest
 	// 結果を使うのは、Wait のあと
 	external.MergeIntoEpisodes(episodes, ads, views, recs)
 
-	_ = u.external.SendViewEvents(ctx, episodeIDs)
+	go func() {
+		// WithoutCancel: レスポンスを返しても、キャンセルされない
+		_ = u.external.SendViewEvents(context.WithoutCancel(ctx), episodeIDs)
+	}()
 
 	resp := &ListEpisodesResponse{
 		Episodes: episodes,
