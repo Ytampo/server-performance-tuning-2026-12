@@ -2,6 +2,8 @@ package usecase
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/CyberAgentHack/server-performance-tuning-2026-12/pkg/entity"
 	"github.com/CyberAgentHack/server-performance-tuning-2026-12/pkg/errcode"
@@ -25,6 +27,16 @@ type ListEpisodesResponse struct {
 }
 
 func (u *UsecaseImpl) ListEpisodes(ctx context.Context, req *ListEpisodesRequest) (*ListEpisodesResponse, error) {
+	key := fmt.Sprintf("%v", req)
+	resp := &ListEpisodesResponse{}
+	hit, err := u.valkey.Get(ctx, key, resp) // 先に見る
+	if err != nil {
+		return nil, errcode.New(err)
+	}
+	if hit {
+		return resp, nil // あれば返す
+	}
+
 	ctx, seg := xray.BeginSubsegment(ctx, "usecase.UsecaseImpl#ListEpisodes")
 	defer seg.Close(nil)
 
@@ -84,11 +96,12 @@ func (u *UsecaseImpl) ListEpisodes(ctx context.Context, req *ListEpisodesRequest
 		_ = u.external.SendViewEvents(context.WithoutCancel(ctx), episodeIDs)
 	}()
 
-	resp := &ListEpisodesResponse{
+	resp = &ListEpisodesResponse{
 		Episodes: episodes,
 		Series:   series,
 		Seasons:  seasons,
 	}
 	sanitizeListEpisodes(resp)
+	u.valkey.Set(ctx, key, resp, time.Second*10)
 	return resp, nil
 }
